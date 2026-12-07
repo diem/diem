@@ -10,9 +10,9 @@ use crate::{
     storage::{BackupStorage, ShellSafeName, TextLine},
     utils::{error_notes::ErrorNotes, path_exists, PathToString},
 };
-use anyhow::Result;
+use anyhow::{ensure, Result};
 use async_trait::async_trait;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use structopt::StructOpt;
 use tokio::{
     fs::{create_dir, create_dir_all, read_dir, OpenOptions},
@@ -82,6 +82,15 @@ impl BackupStorage for LocalFs {
         &self,
         file_handle: &FileHandleRef,
     ) -> Result<Box<dyn AsyncRead + Send + Unpin>> {
+        // File handles come from manifests in the backup storage, make sure they don't point
+        // outside of the backup directory.
+        ensure!(
+            Path::new(file_handle)
+                .components()
+                .all(|c| matches!(c, Component::Normal(_))),
+            "Illegal file handle: {}",
+            file_handle,
+        );
         let path = self.dir.join(file_handle);
         let file = OpenOptions::new()
             .read(true)
