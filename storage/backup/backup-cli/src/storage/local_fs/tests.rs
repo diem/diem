@@ -37,3 +37,22 @@ proptest! {
         rt.block_on(test_save_and_list_metadata_files_impl(Box::new(store), input));
     }
 }
+
+#[test]
+fn test_open_for_read_rejects_file_handle_outside_dir() {
+    let tmpdir = TempPath::new();
+    tmpdir.create_as_dir().unwrap();
+    let outside = TempPath::new();
+    outside.create_as_file().unwrap();
+    let store = LocalFs::new(tmpdir.path().to_path_buf());
+    let outside_name = outside.path().file_name().unwrap().to_str().unwrap();
+
+    let rt = Runtime::new().unwrap();
+    for handle in &[
+        outside.path().to_str().unwrap().to_string(),
+        format!("../{}", outside_name),
+        format!("./../{}", outside_name),
+    ] {
+        assert!(rt.block_on(store.open_for_read(handle)).is_err());
+    }
+}
