@@ -45,6 +45,9 @@ pub enum VerifyError {
     InvalidSignature,
     #[error("Inconsistent Block Info")]
     InconsistentBlockInfo,
+    #[error("The validator set is empty")]
+    /// There are no validators to verify against, so no quorum can be reached.
+    EmptyValidatorSet,
 }
 
 /// Helper struct to manage validator information for validation
@@ -225,6 +228,12 @@ impl ValidatorVerifier {
         &self,
         authors: impl Iterator<Item = &'a AccountAddress>,
     ) -> std::result::Result<(), VerifyError> {
+        // `new()` sets `quorum_voting_power` to zero when there are no validators, so without
+        // this check an empty set of signatures would satisfy the quorum.
+        if self.address_to_validator_info.is_empty() {
+            return Err(VerifyError::EmptyValidatorSet);
+        }
+
         // Add voting power for valid accounts, exiting early for unknown authors
         let mut aggregated_voting_power = 0;
         for account_address in authors {
@@ -405,6 +414,32 @@ mod tests {
         assert_eq!(
             validator_verifier.check_voting_power(author_to_signature_map.keys()),
             Ok(())
+        );
+    }
+
+    #[test]
+    fn test_check_voting_power_empty_validator_set() {
+        let validator_verifier = ValidatorVerifier::new(BTreeMap::new());
+        let author_to_signature_map = BTreeMap::new();
+        let dummy_struct = TestDiemCrypto("Hello, World".to_string());
+
+        assert_eq!(
+            validator_verifier
+                .check_voting_power(author_to_signature_map.keys())
+                .unwrap_err(),
+            VerifyError::EmptyValidatorSet
+        );
+        assert_eq!(
+            validator_verifier
+                .verify_aggregated_struct_signature(&dummy_struct, &author_to_signature_map)
+                .unwrap_err(),
+            VerifyError::EmptyValidatorSet
+        );
+        assert_eq!(
+            validator_verifier
+                .batch_verify_aggregated_signatures(&dummy_struct, &author_to_signature_map)
+                .unwrap_err(),
+            VerifyError::EmptyValidatorSet
         );
     }
 
